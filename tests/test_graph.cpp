@@ -164,3 +164,71 @@ TEST_CASE("Graph edge and vertex queries handle missing values") {
     REQUIRE(graph.inDegree("Z") == 0u);
     REQUIRE(graph.outDegree("Z") == 0u);
 }
+
+TEST_CASE("SCCs distinguish one-way bridges from bidirectional reachability") {
+    Graph graph;
+    graph.addEdge("A", "B");
+    graph.addEdge("B", "A");
+    graph.addEdge("B", "C");
+    graph.addEdge("C", "D");
+    graph.addEdge("D", "C");
+    graph.addVertex("isolated");
+    REQUIRE(graph.stronglyConnectedComponents() ==
+            std::vector<std::vector<std::string>>{{"A", "B"}, {"C", "D"}, {"isolated"}});
+    REQUIRE_FALSE(graph.isStronglyConnected());
+    REQUIRE(graph.removeVertex("isolated"));
+    graph.addEdge("D", "A");
+    REQUIRE(graph.isStronglyConnected());
+    REQUIRE(graph.stronglyConnectedComponents() ==
+            std::vector<std::vector<std::string>>{{"A", "B", "C", "D"}});
+}
+
+TEST_CASE("SCC and traversal edge cases include empty and singleton graphs") {
+    Graph graph;
+    REQUIRE(graph.stronglyConnectedComponents().empty());
+    REQUIRE_FALSE(graph.isStronglyConnected());
+    REQUIRE(graph.bfs("missing").empty());
+    REQUIRE(graph.dfs("missing").empty());
+    REQUIRE_FALSE(graph.hasPath("missing", "missing"));
+    graph.addVertex("A");
+    REQUIRE(graph.isStronglyConnected());
+    REQUIRE(graph.hasPath("A", "A"));
+    REQUIRE(graph.shortestPath("A", "A") == std::vector<std::string>{"A"});
+    graph.addEdge("A", "A", 0);
+    REQUIRE(graph.inDegree("A") == 1);
+    REQUIRE(graph.outDegree("A") == 1);
+    REQUIRE(graph.removeEdge("A", "A"));
+    REQUIRE(graph.inDegree("A") == 0);
+    REQUIRE(graph.outDegree("A") == 0);
+}
+
+TEST_CASE("Shortest paths minimize total edge weight and support zero weights") {
+    Graph graph;
+    graph.addEdge("A", "D", 20);
+    graph.addEdge("A", "B", 0);
+    graph.addEdge("B", "C", 2);
+    graph.addEdge("C", "D", 3);
+    graph.addEdge("D", "A", 1);
+    REQUIRE(graph.shortestPath("A", "D") == std::vector<std::string>{"A", "B", "C", "D"});
+    REQUIRE_FALSE(graph.addEdge("A", "B", 99));
+    REQUIRE(graph.weight("A", "B") == 0);
+    REQUIRE(graph.shortestPath("missing", "D").empty());
+    REQUIRE_THROWS_AS(graph.addEdge("X", "Y", -1), std::invalid_argument);
+    REQUIRE_FALSE(graph.containsVertex("X"));
+    REQUIRE(graph.removeVertex("B"));
+    REQUIRE(graph.inDegree("C") == 0);
+    REQUIRE(graph.outDegree("A") == 1);
+}
+
+TEST_CASE("SCC traversal handles long directed chains without recursion") {
+    Graph graph;
+    const int count = 2000;
+    for (int i = 0; i < count - 1; ++i) {
+        graph.addEdge(std::to_string(i), std::to_string(i + 1));
+    }
+    REQUIRE(graph.stronglyConnectedComponents().size() == count);
+    graph.addEdge(std::to_string(count - 1), "0");
+    REQUIRE(graph.isStronglyConnected());
+    REQUIRE(graph.bfs("0").size() == count);
+    REQUIRE(graph.dfs("0").size() == count);
+}
